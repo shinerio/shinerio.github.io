@@ -1,77 +1,76 @@
 name: Deploy Blog to GitHub Pages
 
 on:
-  # 当博客代码仓库有 push 时触发
+  # 博客仓库 master 分支有更新时自动部署
   push:
     branches:
       - master
 
-  # 允许手动触发
+  # 私有 Obsidian 笔记仓库 push 时通过 repository_dispatch 即时触发
+  repository_dispatch:
+    types: [notes-updated]
+
+  # 支持在 GitHub Actions 页面手动触发
   workflow_dispatch:
 
-  # 定时检查笔记仓库更新（每天检查一次）
+  # 定时保底同步（每 12 小时）
   schedule:
-    - cron: '0 */12 * * *'
+    - cron: "0 */12 * * *"
 
-# 设置 GITHUB_TOKEN 的权限
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
-# 只允许一个部署任务同时运行
 concurrency:
   group: "pages"
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout blog repository
         uses: actions/checkout@v4
-        with:
-          path: code/shinerio.github.io
 
-      - name: Checkout Obsidian notes repository
+      - name: Checkout private Obsidian notes repository
         uses: actions/checkout@v4
         with:
           repository: shinerio/obsidian
           token: ${{ secrets.OBSIDIAN_REPO_TOKEN }}
-          path: obsidian
-          fetch-depth: 0  # 获取完整的 git 历史以支持第一次 commit 时间检测
+          path: content
+          fetch-depth: 0
+
+      - name: Ensure homepage index.md exists
+        run: |
+          if [ ! -f content/index.md ]; then
+            cp site-index.md content/index.md
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
-          cache: 'npm'
-          cache-dependency-path: code/shinerio.github.io/package-lock.json
+          node-version: "22"
+          cache: "npm"
 
       - name: Install dependencies
-        run: |
-          cd code/shinerio.github.io
-          npm ci
+        run: npm ci
 
-      - name: Build project
-        run: |
-          cd code/shinerio.github.io
-          npm run build
+      - name: Build Quartz site
+        run: npx quartz build
 
-      - name: Generate blog
-        run: |
-          cd code/shinerio.github.io
-          node dist/cli.js generate -c blog.config.json
-
-      - name: Setup GitHub Pages
-        uses: actions/configure-pages@v4
-
-      - name: Upload artifact
+      - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: code/shinerio.github.io/dist
+          path: public
 
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

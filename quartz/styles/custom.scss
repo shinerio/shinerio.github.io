@@ -1,0 +1,28 @@
+@use "./base.scss";
+
+// 中文排版友好回退字体
+:root {
+  --bodyFont:
+    "Source Sans Pro", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --headerFont:
+    "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+
+// 专注阅读模式（Reader Mode）增强为更舒适的全屏阅读视野
+:root[reader-mode="on"] {
+  .page > #quartz-body {
+    .center {
+      max-width: min(920px, 88vw);
+      margin-left: auto;
+      margin-right: auto;
+      transition: max-width 0.2s ease;
+    }
+
+    article {
+      font-size: 1.06rem;
+      line-height: 1.85;
+    }
+  }
+}
