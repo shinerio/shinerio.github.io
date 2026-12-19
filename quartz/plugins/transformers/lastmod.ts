@@ -1,4 +1,5 @@
 import fs from "fs"
+import { execFileSync } from "child_process"
 import { Repository } from "@napi-rs/simple-git"
 import { QuartzTransformerPlugin } from "../types"
 import path from "path"
@@ -14,6 +15,95 @@ const defaultOptions: Options = {
 
 // YYYY-MM-DD
 const iso8601DateOnlyRegex = /^\d{4}-\d{2}-\d{2}$/
+
+interface GitDateMaps {
+  created: Map<string, number>
+  modified: Map<string, number>
+}
+
+const gitDateCache = new Map<string, GitDateMaps>()
+
+function normalizeGitPath(p: string): string {
+  return p.normalize("NFC").replace(/\\/g, "/").replace(/^\.\//, "")
+}
+
+function loadGitDateMaps(repoRoot: string): GitDateMaps {
+  const cached = gitDateCache.get(repoRoot)
+  if (cached) return cached
+
+  const created = new Map<string, number>()
+  const modified = new Map<string, number>()
+
+  try {
+    const output = execFileSync(
+      "git",
+      [
+        "-C",
+        repoRoot,
+        "-c",
+        "core.quotepath=false",
+        "log",
+        "--format=__COMMIT__%at",
+        "--name-status",
+        "--reverse",
+        "-M",
+      ],
+      {
+        encoding: "utf-8",
+        maxBuffer: 128 * 1024 * 1024,
+      },
+    )
+
+    let currentTsMs = 0
+    for (const rawLine of output.split(/\r?\n/)) {
+      const line = rawLine.trim()
+      if (!line) continue
+      if (line.startsWith("__COMMIT__")) {
+        const sec = Number(line.slice("__COMMIT__".length))
+        currentTsMs = Number.isFinite(sec) ? sec * 1000 : 0
+        continue
+      }
+      if (!currentTsMs) continue
+
+      const parts = line.split("\t")
+      if (parts.length < 2) continue
+
+      const status = parts[0]
+      if (status.startsWith("R") || status.startsWith("C")) {
+        if (parts.length < 3) continue
+        const oldPath = normalizeGitPath(parts[1])
+        const newPath = normalizeGitPath(parts[2])
+        const inheritedCreated = created.get(oldPath)
+        if (inheritedCreated !== undefined && !created.has(newPath)) {
+          created.set(newPath, inheritedCreated)
+        } else if (!created.has(newPath)) {
+          created.set(newPath, currentTsMs)
+        }
+        modified.set(newPath, currentTsMs)
+      } else {
+        const filePath = normalizeGitPath(parts[1])
+        if (status === "D") {
+          continue
+        }
+        if (!created.has(filePath)) {
+          created.set(filePath, currentTsMs)
+        }
+        modified.set(filePath, currentTsMs)
+      }
+    }
+  } catch (e) {
+    console.log(
+      styleText(
+        "yellow",
+        `\nWarning: failed to load git commit history for ${repoRoot}: ${(e as Error).message}`,
+      ),
+    )
+  }
+
+  const result = { created, modified }
+  gitDateCache.set(repoRoot, result)
+  return result
+}
 
 function coerceDate(fp: string, d: any): Date {
   // check ISO8601 date-only format
@@ -46,11 +136,13 @@ export const CreatedModifiedDate: QuartzTransformerPlugin<Partial<Options>> = (u
       return [
         () => {
           let repo: Repository | undefined = undefined
-          let repositoryWorkdir: string
+          let repositoryWorkdir: string | undefined = undefined
+          let gitDates: GitDateMaps | undefined = undefined
           if (opts.priority.includes("git")) {
             try {
               repo = Repository.discover(ctx.argv.directory)
               repositoryWorkdir = repo.workdir() ?? ctx.argv.directory
+              gitDates = loadGitDateMaps(repositoryWorkdir)
             } catch (e) {
               console.log(
                 styleText(
@@ -77,10 +169,11 @@ export const CreatedModifiedDate: QuartzTransformerPlugin<Partial<Options>> = (u
                 created ||= file.data.frontmatter.created as MaybeDate
                 modified ||= file.data.frontmatter.modified as MaybeDate
                 published ||= file.data.frontmatter.published as MaybeDate
-              } else if (source === "git" && repo) {
+              } else if (source === "git" && repo && repositoryWorkdir) {
                 try {
-                  const relativePath = path.relative(repositoryWorkdir, fullFp)
-                  modified ||= await repo.getFileLatestModifiedDateAsync(relativePath)
+                  const relativePath = normalizeGitPath(path.relative(repositoryWorkdir, fullFp))
+                  created ||= gitDates?.created.get(relativePath)
+                  modified ||= gitDates?.modified.get(relativePath)
                 } catch {
                   console.log(
                     styleText(

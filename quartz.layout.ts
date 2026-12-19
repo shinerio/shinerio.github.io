@@ -8,9 +8,10 @@ export const sharedPageComponents: SharedLayout = {
   afterBody: [
     Component.ConditionalRender({
       component: Component.RecentNotes({
-        title: "最近更新",
+        title: "最新文章",
         limit: 12,
         showTags: true,
+        filter: (f) => f.slug !== "index",
       }),
       condition: (page) => page.fileData.slug === "index",
     }),
