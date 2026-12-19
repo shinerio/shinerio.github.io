@@ -6,6 +6,7 @@ import ArticleTitle from "./ArticleTitle"
 import Darkmode from "./Darkmode"
 import ReaderMode from "./ReaderMode"
 import PresenterMode from "./PresenterMode"
+import ReadingProgress from "./ReadingProgress"
 import Head from "./Head"
 import PageTitle from "./PageTitle"
 import ContentMeta from "./ContentMeta"
@@ -33,6 +34,7 @@ export {
   Darkmode,
   ReaderMode,
   PresenterMode,
+  ReadingProgress,
   Head,
   PageTitle,
   ContentMeta,

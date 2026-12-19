@@ -42,15 +42,15 @@ body.presenter-shell-open {
   inset: 0;
   z-index: 4000;
   background:
-    radial-gradient(circle at top, rgba(255, 191, 71, 0.12), transparent 28%),
-    linear-gradient(180deg, rgba(250, 248, 248, 0.985), rgba(242, 244, 247, 0.995));
+    radial-gradient(ellipse 65% 340px at 50% -80px, rgba(79, 70, 229, 0.09), transparent 72%),
+    linear-gradient(180deg, rgba(250, 250, 252, 0.985), rgba(244, 245, 248, 0.995));
   color: var(--darkgray);
 }
 
 :root[saved-theme="dark"] .article-presenter-shell {
   background:
-    radial-gradient(circle at top, rgba(255, 191, 71, 0.1), transparent 24%),
-    linear-gradient(180deg, rgba(22, 22, 24, 0.985), rgba(16, 18, 22, 0.995));
+    radial-gradient(ellipse 65% 360px at 50% -100px, rgba(99, 102, 241, 0.16), transparent 72%),
+    linear-gradient(180deg, rgba(11, 13, 18, 0.985), rgba(15, 19, 28, 0.995));
 }
 
 .article-presenter-shell-inner {
